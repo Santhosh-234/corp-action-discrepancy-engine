@@ -6,8 +6,8 @@ from bs4 import BeautifulSoup
 
 HEADERS = {'User-Agent': 'DataGovernanceProject santhosh.v@college.edu'}
 
-# Expand this list significantly to mimic real-world scale
-# In a real 500k/mo system, you'd pull this from a database of all listed tickers
+
+
 CIKS = [
     "320193", "789019", "1318605", "1045810", "1326801", 
     "1018724", "1067983", "796343", "1350653", "1101239",
@@ -24,17 +24,17 @@ async def fetch_filing_text(session, cik, semaphore):
                 recent = data['filings']['recent']
                 results = []
                 
-                # Fetch up to 10 filings per company to increase dataset size
+                
                 for i in range(min(10, len(recent['accessionNumber']))):
                     accession = recent['accessionNumber'][i].replace('-', '')
                     primary_doc = recent['primaryDocument'][i]
                     doc_url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{primary_doc}"
                     
-                    await asyncio.sleep(0.1) # SEC limit is 10/sec
+                    await asyncio.sleep(0.1) 
                     
                     async with session.get(doc_url, headers=HEADERS) as doc_res:
                         if doc_res.status == 200:
-                            # FIX: Use 'latin-1' or 'replace' to avoid UnicodeDecodeError
+                            
                             content_bytes = await doc_res.read()
                             html = content_bytes.decode('utf-8', errors='replace')
                             
@@ -43,7 +43,7 @@ async def fetch_filing_text(session, cik, semaphore):
                             results.append({
                                 "cik": cik,
                                 "type": recent['form'][i],
-                                "text": text[:30000] # Increased chunk size for more noise
+                                "text": text[:30000] 
                             })
                 return results
         except Exception as e:
@@ -52,7 +52,7 @@ async def fetch_filing_text(session, cik, semaphore):
 
 async def run_harvester():
     print(f"--- INITIATING MASSIVE HARVEST: {len(CIKS)} Tickers ---")
-    # Semaphore prevents overwhelming the system and respects SEC limits
+    
     sem = asyncio.Semaphore(5) 
     async with aiohttp.ClientSession() as session:
         tasks = [fetch_filing_text(session, cik, sem) for cik in CIKS]

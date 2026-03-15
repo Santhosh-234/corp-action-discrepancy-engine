@@ -4,11 +4,11 @@ import pandas as pd
 import re
 from transformers import AutoTokenizer, AutoModelForQuestionAnswering, AutoModelForSequenceClassification
 
-# Setup Hardware
+
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"Executing Engine on: {device}")
 
-# --- Load Models with Security Fix ---
+
 qa_name = "deepset/roberta-base-squad2"
 qa_tokenizer = AutoTokenizer.from_pretrained(qa_name)
 qa_model = AutoModelForQuestionAnswering.from_pretrained(qa_name, use_safetensors=True).to(device)
@@ -26,7 +26,7 @@ def get_qa_answer(question, context):
     start_idx = torch.argmax(outputs.start_logits)
     end_idx = torch.argmax(outputs.end_logits)
     
-    # Logic to calculate confidence based on logit spread
+    
     confidence = (torch.max(outputs.start_logits) + torch.max(outputs.end_logits)).item()
 
     answer_tokens = inputs.input_ids[0][start_idx : end_idx + 1]
@@ -47,7 +47,7 @@ def build_production_feature_matrix():
     print(f"Analyzing {len(documents)} documents for action candidates...")
     feature_rows = []
 
-    # Keywords we are tracking
+    
     TARGET_ACTIONS = ["dividend", "split", "repurchase"]
 
     for doc in documents:
@@ -55,18 +55,18 @@ def build_production_feature_matrix():
         cik = doc['cik']
         
         for action in TARGET_ACTIONS:
-            # Find every single mention of the action in the 20k-30k char text
+            
             for match in re.finditer(action, text.lower()):
                 start_char = match.start()
                 
-                # Extract a 300-char window around the keyword for context
+                
                 snippet = text[max(0, start_char-150) : min(len(text), start_char+150)]
                 
-                # Run the NLP Stack
+                
                 qa_res = get_qa_answer(f"What is the {action} value?", snippet)
                 sent_logits = get_context_sentiment(snippet)
                 
-                # We only save candidates where RoBERTa actually found a potential number
+                
                 if len(qa_res['answer'].strip()) > 0:
                     feature_rows.append({
                         "cik": cik,
@@ -79,7 +79,7 @@ def build_production_feature_matrix():
                         "sent_neu": sent_logits[2]
                     })
         
-        # Simple progress tracker
+        
         if len(feature_rows) % 50 == 0:
             print(f"Current candidate count: {len(feature_rows)}")
 

@@ -5,7 +5,7 @@ import time
 import torch
 from transformers import AutoTokenizer, AutoModelForQuestionAnswering, AutoModelForSequenceClassification
 
-# --- 1. The 10+ Vendor Feeds ---
+
 VENDOR_FEEDS = {
     "Yahoo_Finance": "https://finance.yahoo.com/news/rssindex",
     "PR_Newswire": "https://www.prnewswire.com/rss/financial-services/latest-news/",
@@ -19,7 +19,7 @@ VENDOR_FEEDS = {
     "NYT_Business": "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml"
 }
 
-# --- 2. GPU Model Initialization ---
+
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"--- BOOTING INFERENCE ENGINE ON {device} ---")
 
@@ -31,10 +31,10 @@ sent_name = "ProsusAI/finbert"
 sent_tokenizer = AutoTokenizer.from_pretrained(sent_name)
 sent_model = AutoModelForSequenceClassification.from_pretrained(sent_name, use_safetensors=True).to(device)
 
-# --- 3. The Inference Logic ---
+
 def run_nlp_pipeline(text):
     """Runs the Hybrid RoBERTa + FinBERT pipeline on a single text."""
-    # 1. QA Extraction
+    
     qa_inputs = qa_tokenizer("What is the declared dividend or split?", text, return_tensors="pt", truncation=True, max_length=512).to(device)
     with torch.no_grad():
         qa_outputs = qa_model(**qa_inputs)
@@ -44,7 +44,7 @@ def run_nlp_pipeline(text):
     confidence = (torch.max(qa_outputs.start_logits) + torch.max(qa_outputs.end_logits)).item()
     answer = qa_tokenizer.decode(qa_inputs.input_ids[0][start_idx : end_idx + 1], skip_special_tokens=True)
 
-    # 2. Sentiment Context (Truncated to save time/memory)
+    
     sent_inputs = sent_tokenizer(text[:512], return_tensors="pt", truncation=True, padding=True).to(device)
     with torch.no_grad():
         sent_outputs = sent_model(**sent_inputs)
@@ -58,7 +58,7 @@ def run_nlp_pipeline(text):
         "sent_neu": float(logits[2])
     }
 
-# --- 4. Asynchronous Database Init ---
+
 async def init_db():
     async with aiosqlite.connect("production_audit_trail.db") as db:
         await db.execute("""
@@ -76,16 +76,16 @@ async def init_db():
         """)
         await db.commit()
 
-# --- 5. The Producers (Polling the 10+ Vendors) ---
+
 async def fetch_feed(vendor_name, url, queue, seen_urls):
     while True:
         try:
-            # Running synchronous feedparser in an async loop using asyncio.to_thread
+            
             feed = await asyncio.to_thread(feedparser.parse, url)
-            for entry in feed.entries[:5]: # Grab latest 5 to avoid overwhelming on startup
+            for entry in feed.entries[:5]: 
                 if entry.link not in seen_urls:
                     seen_urls.add(entry.link)
-                    # Push to the Message Queue
+                    
                     await queue.put({
                         "vendor": vendor_name,
                         "title": entry.title,
@@ -94,22 +94,22 @@ async def fetch_feed(vendor_name, url, queue, seen_urls):
         except Exception as e:
             print(f"[{vendor_name}] Feed Error: {e}")
         
-        # Sub-minute latency: Check feeds every 45 seconds
+        
         await asyncio.sleep(45)
 
-# --- 6. The Consumer (GPU Processing) ---
+
 async def process_queue(queue):
     async with aiosqlite.connect("production_audit_trail.db") as db:
         while True:
             document = await queue.get()
             
-            # Combine title and summary for NLP context
+            
             full_text = f"{document['title']}. {document['summary']}"
             
-            # Offload heavy GPU inference to a separate thread so we don't block the async event loop
+            
             nlp_results = await asyncio.to_thread(run_nlp_pipeline, full_text)
             
-            # Log to Audit Trail
+            
             await db.execute("""
                 INSERT INTO inferences (vendor, title, extracted_val, confidence, sent_pos, sent_neg, sent_neu)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -127,7 +127,7 @@ async def process_queue(queue):
             print(f"[{document['vendor']}] Processed | Value: {nlp_results['extracted_val']} | Conf: {nlp_results['confidence']:.2f}")
             queue.task_done()
 
-# --- Orchestrator ---
+
 async def main():
     await init_db()
     queue = asyncio.Queue()
@@ -135,10 +135,10 @@ async def main():
     
     print("--- STARTING 10+ VENDOR INGESTION PIPELINE ---")
     
-    # Start the GPU Consumer
+    
     consumer_task = asyncio.create_task(process_queue(queue))
     
-    # Start the 10 Producer Tasks
+    
     producer_tasks = [
         asyncio.create_task(fetch_feed(vendor, url, queue, seen_urls)) 
         for vendor, url in VENDOR_FEEDS.items()

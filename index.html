@@ -1,145 +1,206 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LSEG Discrepancy Engine</title>
+    <title>LSEG Corporate Action Monitor</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-      body {
-        background-color: #0f172a;
-        color: #f8fafc;
-        font-family: "Inter", sans-serif;
-      }
-    </style>
-  </head>
-  <body class="min-h-screen p-8 flex flex-col items-center justify-center">
-    <div
-      class="w-full max-w-3xl bg-slate-800 p-8 rounded-xl shadow-2xl border border-slate-700"
-    >
-      <div class="flex items-center justify-between mb-6">
-        <h1 class="text-2xl font-bold text-blue-400">
-          Real-Time Data Governance
-        </h1>
-        <span
-          class="px-3 py-1 bg-blue-900 text-blue-300 text-sm rounded-full animate-pulse"
-          >System Live</span
-        >
-      </div>
-
-      <form id="ingestion-form" class="space-y-4">
-        <div>
-          <label class="block text-sm font-medium text-slate-400 mb-1"
-            >Target Ticker</label
-          >
-          <input
-            type="text"
-            id="ticker"
-            value="AAPL"
-            class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:border-blue-500"
-            required
-          />
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-slate-400 mb-1"
-            >Incoming Press Release Snippet</label
-          >
-          <textarea
-            id="pr-text"
-            rows="4"
-            class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:border-blue-500"
-            required
-          >
-Apple's board of directors has declared a cash dividend of $0.85 per share...</textarea
-          >
-        </div>
-        <button
-          type="submit"
-          class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 rounded-lg transition duration-200"
-        >
-          Run Discrepancy Check
-        </button>
-      </form>
-
-      <div id="result-card" class="mt-8 hidden p-6 rounded-lg border">
-        <h2 id="status-title" class="text-xl font-bold mb-2"></h2>
-        <p id="status-msg" class="text-slate-300 mb-4"></p>
-
-        <div class="grid grid-cols-2 gap-4">
-          <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
-            <p class="text-xs text-slate-400 uppercase tracking-wide">
-              Vendor Feed (Truth)
-            </p>
-            <p id="vendor-val" class="text-2xl font-mono mt-1"></p>
-          </div>
-          <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
-            <p class="text-xs text-slate-400 uppercase tracking-wide">
-              NLP Extraction (PR)
-            </p>
-            <p id="nlp-val" class="text-2xl font-mono mt-1"></p>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <script>
-      document
-        .getElementById("ingestion-form")
-        .addEventListener("submit", async (e) => {
-          e.preventDefault();
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              dark: "#0f172a",
+              darker: "#020617",
+              card: "#1e293b",
+              brand: "#3b82f6",
+              alert: "#ef4444",
+            },
+          },
+        },
+      };
+    </script>
+    <script
+      src="https://unpkg.com/react@18/umd/react.production.min.js"
+      crossorigin
+    ></script>
+    <script
+      src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"
+      crossorigin
+    ></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  </head>
+  <body class="bg-darker text-slate-300 font-sans antialiased p-6">
+    <div id="root"></div>
 
-          const ticker = document.getElementById("ticker").value;
-          const prText = document.getElementById("pr-text").value;
-          const resultCard = document.getElementById("result-card");
+    <script type="text/babel">
+      const { useState, useEffect } = React;
 
+      function Dashboard() {
+        const [stats, setStats] = useState({});
+        const [actions, setActions] = useState([]);
+        const [lastUpdated, setLastUpdated] = useState(
+          new Date().toLocaleTimeString(),
+        );
+
+        const fetchData = async () => {
           try {
-            const response = await fetch(
-              "http://localhost:8000/api/v1/analyze_corporate_action",
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  ticker: ticker,
-                  pr_text_snippet: prText,
-                }),
-              },
-            );
+            const statsRes = await fetch("http://localhost:8000/api/stats");
+            const statsData = await statsRes.json();
+            setStats(statsData);
 
-            const data = await response.json();
+            const actionsRes = await fetch("http://localhost:8000/api/actions");
+            const actionsData = await actionsRes.json();
+            setActions(actionsData);
 
-            // Unhide the result card
-            resultCard.classList.remove("hidden");
-
-            // Populate data
-            document.getElementById("status-msg").textContent = data.status;
-            document.getElementById("vendor-val").textContent =
-              `$${data.vendor_expected_dividend.toFixed(2)}`;
-            document.getElementById("nlp-val").textContent =
-              `$${data.pr_extracted_dividend.toFixed(2)}`;
-
-            // Styling based on anomaly detection
-            if (data.alert_triggered) {
-              resultCard.className =
-                "mt-8 p-6 rounded-lg border border-red-500 bg-red-900/20";
-              document.getElementById("status-title").textContent =
-                "🚨 Content Issue Detected";
-              document.getElementById("status-title").className =
-                "text-xl font-bold mb-2 text-red-400";
-            } else {
-              resultCard.className =
-                "mt-8 p-6 rounded-lg border border-emerald-500 bg-emerald-900/20";
-              document.getElementById("status-title").textContent =
-                "✅ Verified: Data Matches";
-              document.getElementById("status-title").className =
-                "text-xl font-bold mb-2 text-emerald-400";
-            }
+            setLastUpdated(new Date().toLocaleTimeString());
           } catch (error) {
-            console.error("Error connecting to API:", error);
-            alert(
-              "Failed to connect to the Discrepancy Engine API. Is main.py running?",
-            );
+            console.error("Error fetching data:", error);
           }
-        });
+        };
+
+        // Fetch on load and set up a 15-second polling interval
+        useEffect(() => {
+          fetchData();
+          const interval = setInterval(fetchData, 15000);
+          return () => clearInterval(interval);
+        }, []);
+
+        return (
+          <div class="max-w-7xl mx-auto">
+            {/* Header */}
+            <div class="flex justify-between items-end mb-8 border-b border-slate-700 pb-4">
+              <div>
+                <h1 class="text-3xl font-bold text-white tracking-tight">
+                  Corporate Action Discrepancy Engine
+                </h1>
+                <p class="text-sm text-slate-400 mt-1">
+                  Live NLP Extraction & XGBoost Anomaly Detection
+                </p>
+              </div>
+              <div class="text-right">
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 mr-2 animate-pulse"></span>
+                  Live Stream Active
+                </span>
+                <p class="text-xs text-slate-500 mt-2">
+                  Last updated: {lastUpdated}
+                </p>
+              </div>
+            </div>
+
+            {/* Stats Row */}
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+              <div class="bg-card p-5 rounded-xl border border-slate-700 shadow-lg">
+                <p class="text-xs text-slate-400 uppercase font-semibold tracking-wider">
+                  Total Ingested (30d)
+                </p>
+                <p class="text-3xl font-bold text-white mt-2">
+                  {stats.total_processed?.toLocaleString() || "---"}
+                </p>
+              </div>
+              <div class="bg-card p-5 rounded-xl border border-slate-700 shadow-lg">
+                <p class="text-xs text-slate-400 uppercase font-semibold tracking-wider">
+                  Noise Filtered
+                </p>
+                <p class="text-3xl font-bold text-emerald-400 mt-2">
+                  {stats.noise_reduction_rate || "---"}
+                </p>
+              </div>
+              <div class="bg-card p-5 rounded-xl border border-slate-700 shadow-lg">
+                <p class="text-xs text-slate-400 uppercase font-semibold tracking-wider">
+                  Action Candidates
+                </p>
+                <p class="text-3xl font-bold text-brand mt-2">
+                  {stats.candidates_extracted?.toLocaleString() || "---"}
+                </p>
+              </div>
+              <div class="bg-card p-5 rounded-xl border border-alert/30 shadow-[0_0_15px_rgba(239,68,68,0.1)]">
+                <p class="text-xs text-alert uppercase font-semibold tracking-wider">
+                  Anomalies Detected
+                </p>
+                <p class="text-3xl font-bold text-alert mt-2">
+                  {actions.filter((a) => a.risk_flag === 1).length}
+                </p>
+              </div>
+            </div>
+
+            {/* Data Table */}
+            <div class="bg-card rounded-xl border border-slate-700 shadow-xl overflow-hidden">
+              <div class="px-6 py-4 border-b border-slate-700 bg-slate-800/50">
+                <h2 class="text-lg font-semibold text-white">
+                  Recent Extractions & ML Risk Scores
+                </h2>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                  <thead class="text-xs text-slate-400 uppercase bg-slate-800/30">
+                    <tr>
+                      <th class="px-6 py-3 font-medium">Timestamp</th>
+                      <th class="px-6 py-3 font-medium">Vendor Source</th>
+                      <th class="px-6 py-3 font-medium">Extracted Value</th>
+                      <th class="px-6 py-3 font-medium">RoBERTa Conf</th>
+                      <th class="px-6 py-3 font-medium">Sentiment (Pos/Neg)</th>
+                      <th class="px-6 py-3 font-medium">XGBoost Risk</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-700/50">
+                    {actions.map((action, idx) => (
+                      <tr
+                        key={idx}
+                        class={`hover:bg-slate-800/30 transition-colors ${action.risk_flag === 1 ? "bg-red-950/20" : ""}`}
+                      >
+                        <td class="px-6 py-4 text-slate-400 whitespace-nowrap">
+                          {action.timestamp}
+                        </td>
+                        <td class="px-6 py-4 text-brand font-medium">
+                          {action.vendor}
+                        </td>
+                        <td class="px-6 py-4 font-mono text-slate-200">
+                          {action.extracted_val}
+                        </td>
+                        <td class="px-6 py-4">
+                          <div class="flex items-center">
+                            <span
+                              class={`mr-2 ${action.confidence > 12 ? "text-emerald-400" : "text-amber-400"}`}
+                            >
+                              {action.confidence.toFixed(2)}
+                            </span>
+                          </div>
+                        </td>
+                        <td class="px-6 py-4 text-slate-400">
+                          <span class="text-emerald-400 mr-2">
+                            +{action.sent_pos.toFixed(2)}
+                          </span>
+                          <span class="text-alert">
+                            {" "}
+                            {action.sent_neg.toFixed(2)}
+                          </span>
+                        </td>
+                        <td class="px-6 py-4">
+                          {action.risk_flag === 1 ? (
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-alert/20 text-alert border border-alert/30">
+                              High Risk
+                            </span>
+                          ) : (
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-slate-700 text-slate-300">
+                              Normal
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById("root"));
+      root.render(<Dashboard />);
     </script>
   </body>
 </html>
