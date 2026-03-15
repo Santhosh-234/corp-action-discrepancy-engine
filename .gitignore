@@ -1,0 +1,6 @@
+venv/
+*.db
+*.csv
+*.json
+*.pkl
+__pycache__/

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LSEG Discrepancy Engine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      body {
+        background-color: #0f172a;
+        color: #f8fafc;
+        font-family: "Inter", sans-serif;
+      }
+    </style>
+  </head>
+  <body class="min-h-screen p-8 flex flex-col items-center justify-center">
+    <div
+      class="w-full max-w-3xl bg-slate-800 p-8 rounded-xl shadow-2xl border border-slate-700"
+    >
+      <div class="flex items-center justify-between mb-6">
+        <h1 class="text-2xl font-bold text-blue-400">
+          Real-Time Data Governance
+        </h1>
+        <span
+          class="px-3 py-1 bg-blue-900 text-blue-300 text-sm rounded-full animate-pulse"
+          >System Live</span
+        >
+      </div>
+
+      <form id="ingestion-form" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-400 mb-1"
+            >Target Ticker</label
+          >
+          <input
+            type="text"
+            id="ticker"
+            value="AAPL"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:border-blue-500"
+            required
+          />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-400 mb-1"
+            >Incoming Press Release Snippet</label
+          >
+          <textarea
+            id="pr-text"
+            rows="4"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:border-blue-500"
+            required
+          >
+Apple's board of directors has declared a cash dividend of $0.85 per share...</textarea
+          >
+        </div>
+        <button
+          type="submit"
+          class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3 rounded-lg transition duration-200"
+        >
+          Run Discrepancy Check
+        </button>
+      </form>
+
+      <div id="result-card" class="mt-8 hidden p-6 rounded-lg border">
+        <h2 id="status-title" class="text-xl font-bold mb-2"></h2>
+        <p id="status-msg" class="text-slate-300 mb-4"></p>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+            <p class="text-xs text-slate-400 uppercase tracking-wide">
+              Vendor Feed (Truth)
+            </p>
+            <p id="vendor-val" class="text-2xl font-mono mt-1"></p>
+          </div>
+          <div class="bg-slate-900 p-4 rounded-lg border border-slate-700">
+            <p class="text-xs text-slate-400 uppercase tracking-wide">
+              NLP Extraction (PR)
+            </p>
+            <p id="nlp-val" class="text-2xl font-mono mt-1"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      document
+        .getElementById("ingestion-form")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+
+          const ticker = document.getElementById("ticker").value;
+          const prText = document.getElementById("pr-text").value;
+          const resultCard = document.getElementById("result-card");
+
+          try {
+            const response = await fetch(
+              "http://localhost:8000/api/v1/analyze_corporate_action",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  ticker: ticker,
+                  pr_text_snippet: prText,
+                }),
+              },
+            );
+
+            const data = await response.json();
+
+            // Unhide the result card
+            resultCard.classList.remove("hidden");
+
+            // Populate data
+            document.getElementById("status-msg").textContent = data.status;
+            document.getElementById("vendor-val").textContent =
+              `$${data.vendor_expected_dividend.toFixed(2)}`;
+            document.getElementById("nlp-val").textContent =
+              `$${data.pr_extracted_dividend.toFixed(2)}`;
+
+            // Styling based on anomaly detection
+            if (data.alert_triggered) {
+              resultCard.className =
+                "mt-8 p-6 rounded-lg border border-red-500 bg-red-900/20";
+              document.getElementById("status-title").textContent =
+                "🚨 Content Issue Detected";
+              document.getElementById("status-title").className =
+                "text-xl font-bold mb-2 text-red-400";
+            } else {
+              resultCard.className =
+                "mt-8 p-6 rounded-lg border border-emerald-500 bg-emerald-900/20";
+              document.getElementById("status-title").textContent =
+                "✅ Verified: Data Matches";
+              document.getElementById("status-title").className =
+                "text-xl font-bold mb-2 text-emerald-400";
+            }
+          } catch (error) {
+            console.error("Error connecting to API:", error);
+            alert(
+              "Failed to connect to the Discrepancy Engine API. Is main.py running?",
+            );
+          }
+        });
+    </script>
+  </body>
+</html>
